@@ -1,0 +1,11 @@
+*
+!server.py
+!catalog.py
+!blocks.py
+!writer.py
+!workflow.py
+!reuse.py
+!sources.py
+!assets/
+!assets/**
+!requirements.lock

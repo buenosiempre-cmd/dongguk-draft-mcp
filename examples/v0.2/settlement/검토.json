@@ -1,0 +1,67 @@
+{
+  "state": "검토용 초안",
+  "errors": [],
+  "unresolved": [],
+  "tables": [
+    {
+      "table": 1,
+      "rows": 2,
+      "expected_count": 2,
+      "unit": "명, 원",
+      "columns": [
+        {
+          "column": "인원",
+          "calculated": 24,
+          "expected": 24,
+          "displayed": 24,
+          "expected_difference": 0,
+          "displayed_difference": 0
+        },
+        {
+          "column": "교재비",
+          "calculated": 48000,
+          "expected": 48000,
+          "displayed": 48000,
+          "expected_difference": 0,
+          "displayed_difference": 0
+        },
+        {
+          "column": "실습비",
+          "calculated": 70000,
+          "expected": 70000,
+          "displayed": 70000,
+          "expected_difference": 0,
+          "displayed_difference": 0
+        },
+        {
+          "column": "집행액",
+          "calculated": 118000,
+          "expected": 118000,
+          "displayed": 118000,
+          "expected_difference": 0,
+          "displayed_difference": 0
+        }
+      ],
+      "checked": true,
+      "count_difference": 0,
+      "status": "일치"
+    }
+  ],
+  "attachment_count": 2,
+  "warnings": [
+    "표시 목록만 생성됩니다. 실제 파일명·개수·권한은 별도 대조하세요."
+  ],
+  "sources": [
+    {
+      "source": "input",
+      "ref": "가상 실습 데이터",
+      "locator": "두 회차의 교육 집계표",
+      "date": "2026-12-16",
+      "claim": "교육 인원과 금액은 합계 대조용 가상값입니다.",
+      "topic": "",
+      "conflict": false
+    }
+  ],
+  "as_of": null,
+  "verified": false
+}

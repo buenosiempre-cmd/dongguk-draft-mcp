@@ -1,0 +1,6 @@
+{
+ "rules":{"url":"https://rules.example.org/mcp","tool":"search_rule","param":"keyword","reviewed_read_only":false},
+ "citations":{"url":"https://rules.example.org/mcp","tool":"verify_rule_citations","param":"REPLACE_WITH_REAL_FIELD","reviewed_read_only":false},
+ "finance":{"url":"https://finance.example.org/mcp","tool":"REPLACE_WITH_DISCOVERED_TOOL","param":"REPLACE_WITH_REAL_FIELD","reviewed_read_only":false},
+ "team":{"root":"/srv/approved-md","cards":{"R01":{"filename":"R01.md","approved":false,"version":"0.1","sha256":"REPLACE_WITH_APPROVED_SHA256"}}}
+}

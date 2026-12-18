@@ -1,0 +1,39 @@
+{
+  "state": "검토용 초안",
+  "errors": [],
+  "unresolved": [
+    "[운영 기간]"
+  ],
+  "tables": [
+    {
+      "table": 1,
+      "rows": 3,
+      "expected_count": null,
+      "unit": "",
+      "columns": [],
+      "checked": false,
+      "status": "합계 미확인"
+    }
+  ],
+  "attachment_count": 1,
+  "warnings": [
+    "표시 목록만 생성됩니다. 실제 파일명·개수·권한은 별도 대조하세요.",
+    "기준일 누락 작성 예시",
+    "필요한 근거 누락 finance",
+    "필요한 근거 누락 rules",
+    "필요한 근거 누락 team"
+  ],
+  "sources": [
+    {
+      "source": "input",
+      "ref": "작성 예시",
+      "locator": "가상 시범 운영안",
+      "date": null,
+      "claim": "예시용이며 확정된 교내 계획이 아닙니다.",
+      "topic": "",
+      "conflict": false
+    }
+  ],
+  "as_of": null,
+  "verified": false
+}

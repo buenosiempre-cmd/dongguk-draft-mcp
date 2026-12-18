@@ -1,0 +1,17 @@
+{
+  "state": "검토용 초안",
+  "errors": [],
+  "unresolved": [
+    "[제출 기한]"
+  ],
+  "tables": [],
+  "attachment_count": 1,
+  "warnings": [
+    "수신자 목록을 그룹웨어 수신처와 대조하세요. 공람자·협조자와 구분하세요.",
+    "표시 목록만 생성됩니다. 실제 파일명·개수·권한은 별도 대조하세요.",
+    "근거 미첨부"
+  ],
+  "sources": [],
+  "as_of": null,
+  "verified": false
+}
