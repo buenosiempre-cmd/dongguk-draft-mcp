@@ -1,0 +1,29 @@
+{
+  "kind": "document",
+  "title": "연말정산 자료 대조 안내",
+  "document_style": {
+    "attachment_number": 7,
+    "title_align": "center",
+    "title_size_pt": 17,
+    "subtitle": "작성 예시",
+    "heading_space_before_pt": 8,
+    "heading_space_after_pt": 3,
+    "table_heading_gap_pt": 6,
+    "cell_padding_v": 340,
+    "cell_line_spacing_pct": 140
+  },
+  "body": [
+    "## 1. 검토 방법",
+    "대상 항목을 **원자료와 대조**합니다. [color=#C00000]미확인 항목은 별도로 표시합니다.[/color]",
+    "## 2. 항목별 확인 사항",
+    {
+      "widths": [2, 5],
+      "col_aligns": ["center", "left"],
+      "rows": [
+        ["구분", "확인 사항"],
+        ["기준 확인", "[color=#1F4E79]**검토 기준**[/color]을 확인합니다.\n확인 결과를 기록합니다."],
+        ["증빙 확인", "자료 제출 여부를 확인합니다.\n[color=#C00000]누락 항목[/color]을 표시합니다."]
+      ]
+    }
+  ]
+}

@@ -86,6 +86,101 @@ class Suite(unittest.TestCase):
         self.assertNotIn("본문.hwpx", normal)
         self.assertNotIn("끝.", tx(normal["문서.hwpx"]))
 
+    def test_default_groupware_header_and_body(self):
+        draft = Draft(
+            title="교육 계획",
+            recipient="총무처장(총무팀장)",
+            via="기획처장",
+            body="1. 추진 목적\n2. 추진 일정",
+            attachments=["교육 계획서 1부"],
+        )
+        files, report = make(draft)
+        self.assertEqual(json.loads(files["검토.json"]), report)
+        self.assertEqual(report["groupware_fields"]["body"], "본문.hwpx")
+        self.assertEqual(report["rules"]["effective"], "2026-09-23")
+        self.assertEqual(set(report["layout"]), {"기안문.hwpx", "본문.hwpx"})
+        with zipfile.ZipFile(io.BytesIO(files["기안문.hwpx"])) as z:
+            root = xml(z.read("Contents/section0.xml"))
+        cells = {
+            c.get("name"): "".join(c.itertext())
+            for c in root.findall(".//{*}tc")
+            if c.get("name")
+        }
+        self.assertEqual(
+            cells,
+            {
+                "organ": "동국대학교",
+                "doctitle": draft.title,
+                "via": draft.via,
+                "recipient": draft.recipient,
+            },
+        )
+        self.assertEqual(
+            tx(files["본문.hwpx"]),
+            "1. 추진 목적2. 추진 일정붙임  교육 계획서 1부.  끝.",
+        )
+
+    def test_approval_style_checks(self):
+        draft = Draft(
+            title="교육 자료 제출 요청",
+            body="1. 대상\n3. 2026년 12월 1일 13시 30분\n1) 예상 경비 1,000원",
+        )
+        warnings = " ".join(review(draft)["warnings"])
+        for finding in (
+            "항목 순서",
+            "항목 단계",
+            "날짜 표기",
+            "시각 표기",
+            "금액 확인",
+            "제출 기한",
+            "제출 방법",
+        ):
+            self.assertIn(finding, warnings)
+        valid = Draft(
+            title="정산",
+            body="1. 근거\n가. 기준\n나. 기간\n2. 내용\n가. 결과\n나. 후속 조치",
+        )
+        self.assertNotIn("제14조", str(review(valid)["warnings"]))
+
+    def test_visual_review_limits(self):
+        draft = Draft(title="자료", body="자료를 제출합니다.")
+        with patch("approval_review.render_pages", side_effect=FileNotFoundError):
+            result = create(draft)
+        self.assertEqual(result["previews"], [])
+        self.assertEqual(result["review"]["layout"]["본문.hwpx"]["status"], "미검증")
+        self.assertEqual(result["review"]["state"], "확인 필요")
+        svg = b'<svg viewBox="0 0 100 100"><text x="98" y="15" textLength="20">test</text></svg>'
+        with patch(
+            "approval_review.render_pages",
+            return_value=[svg, b'<svg viewBox="0 0 100 100"/>'],
+        ):
+            report = review_draft(draft)
+        warnings = " ".join(report["warnings"])
+        for finding in ("용지 밖", "빈 쪽", "원고 문자", "쪽수가 다릅니다"):
+            self.assertIn(finding, warnings)
+        self.assertEqual(report["layout"]["기안문.hwpx"]["status"], "확인 필요")
+
+    def test_local_rendered_review(self):
+        from approval_review import render_pages
+
+        draft = Draft(title="자료 <확인>", body="1. 준비\n2. 결과")
+        try:
+            render_pages(render(draft))
+        except FileNotFoundError:
+            self.skipTest("Kordoc 미설치")
+        result = create(draft)
+        (preview,) = result["previews"]
+        html = Path(preview).read_text()
+        self.assertIn("자료 &lt;확인&gt;", html)
+        self.assertEqual(html.count("<img "), 2)
+        self.assertTrue(
+            all(
+                r["status"] == "자동 검사 통과"
+                for r in result["review"]["layout"].values()
+            ),
+            result["review"]["layout"],
+        )
+
     def test_update(self):
         doc = render(Draft(title="T", body="**기존**제목 내용"))
         p = self.tmp / "input" / "원문.hwpx"
@@ -187,6 +282,24 @@ class Suite(unittest.TestCase):
                 self.assertTrue(
                     Path(out.structuredContent["files"][0]["path"]).is_file()
                 )
+                self.assertIn("layout", out.structuredContent["review"])
+                attachment = json.loads((BASE / "samples/attachment.json").read_bytes())
+                out = await s.call_tool("draft_create", {"draft": attachment})
+                self.assertFalse(out.isError)
+                path = Path(out.structuredContent["files"][0]["path"])
+                self.assertEqual(path.name, "문서.hwpx")
+                self.assertIn("붙임 7", tx(path.read_bytes()))
+
+                attachment["document_style"]["page_margin_left_mm"] = 12.5
+                out = await s.call_tool("draft_create", {"draft": attachment})
+                self.assertFalse(out.isError, out.content)
+                path = Path(out.structuredContent["files"][0]["path"])
+                with zipfile.ZipFile(path) as z:
+                    section = xml(z.read("Contents/section0.xml"))
+                self.assertEqual(
+                    section.find(".//{*}pagePr/{*}margin").get("left"), "3543"
+                )
+                self.assertEqual(section.find(".//{*}tbl/{*}sz").get("width"), "50316")
 
         asyncio.run(job())
 
@@ -210,7 +323,9 @@ class Suite(unittest.TestCase):
             self.assertFalse(r["verified"])
 
     def test_form(self):
-        d = render(Draft(title="제목", body="| 항목 | 값 |\n| 날짜 | 대기 |"))
+        d = render(
+            Draft(title="제목", body="| 항목 | 값 |\n| 날짜 | 대기 |"), only=True
+        )
         z = zipfile.ZipFile(io.BytesIO(d))
         files = {k: z.read(k) for k in z.namelist()}
         k = "Contents/section0.xml"
@@ -345,6 +460,7 @@ class Suite(unittest.TestCase):
             {
                 "건명": "교육 수요 조사",
                 "수신자": "수신자 참조",
+                "관련 문서": "[붙임1]",
                 "제출 방법": "그룹웨어 회신",
                 "붙임": "교육 수요 조사서 1부",
                 "오타": "값",
@@ -353,9 +469,82 @@ class Suite(unittest.TestCase):
         self.assertEqual(result["unused"], ["오타"])
         doc = Draft(**result["draft"])
         self.assertIn("[제출 기한]", review(doc)["unresolved"])
+        self.assertIn("1. **관련 근거** [붙임1]", doc.body)
+        self.assertNotIn("[붙임1]", review(doc)["unresolved"])
         self.assertIn("그룹웨어 회신", doc.body)
         self.assertEqual(doc.recipient, "수신자 참조")
         self.assertIn("붙임  교육 수요 조사서 1부.  끝.", tx(make(doc)[0]["본문.hwpx"]))
+
+    def test_request_attachment_heading_and_compact_rows(self):
+        from hwpx.layout.pages import estimate_layout
+
+        draft = Draft.model_validate_json(
+            (BASE / "samples/request-compact.json").read_bytes()
+        )
+        draft.body[3].cell_line_spacing_pct = None
+        draft.body[3].cell_padding_v = None
+        files, report = make(draft)
+        self.assertNotIn("[붙임7]", report["unresolved"])
+        for filename in ("기안문.hwpx", "본문.hwpx"):
+            with (
+                self.subTest(filename=filename),
+                zipfile.ZipFile(io.BytesIO(files[filename])) as z,
+            ):
+                header = xml(z.read("Contents/header.xml"))
+                section = xml(z.read("Contents/section0.xml"))
+                chars = {p.get("id"): p for p in header.findall(".//{*}charPr")}
+                heading = next(
+                    p
+                    for p in section.findall("./{*}p")
+                    if "".join(p.itertext()) == "1. 관련 근거 [붙임7]"
+                )
+                runs = heading.findall("./{*}run[{*}t]")
+                self.assertEqual(
+                    ["".join(run.itertext()) for run in runs],
+                    ["1. 관련 근거", " [붙임7]"],
+                )
+                self.assertIsNotNone(
+                    chars[runs[0].get("charPrIDRef")].find("./{*}bold")
+                )
+                self.assertIsNone(chars[runs[1].get("charPrIDRef")].find("./{*}bold"))
+                table = section.find('.//{*}tbl[@colCnt="3"]')
+                rows = table.findall("./{*}tr")[1:]
+                self.assertEqual(
+                    [
+                        {
+                            cell.get("height")
+                            for cell in row.findall("./{*}tc/{*}cellSz")
+                        }
+                        for row in rows
+                    ],
+                    [
+                        {"3130"},
+                        {"3130"},
+                        {"4460"},
+                        {"3130"},
+                        {"3130"},
+                        {"3130"},
+                        {"3130"},
+                    ],
+                )
+                self.assertEqual(estimate_layout(files[filename]).estimate.pages, 1)
+
+    def test_duplicate_attachment_note_removed_only_below_matching_heading(self):
+        body = (
+            "## 1. 관련 근거 [붙임1]\n\n※ 상세 내용은 붙임1 참조.\n"
+            "※ 상세 내용은 [붙임2] 참조\n"
+            "※ 상세 내용은 붙임1 참조 후 별도 확인\n"
+            "2. 요청사항\n※ 상세 내용은 붙임1 참조."
+        )
+        draft = Draft(
+            title="자료 요청", body=body, attachments=["작성 기준 1부", "신청서 1부"]
+        )
+        data = make(draft)[0]["본문.hwpx"]
+        content = tx(data)
+        self.assertEqual(content.count("※ 상세 내용은 붙임1 참조."), 1)
+        self.assertIn("※ 상세 내용은 [붙임2] 참조", content)
+        self.assertIn("※ 상세 내용은 붙임1 참조 후 별도 확인", content)
+        self.assertIn("2. 요청사항※ 상세 내용은 붙임1 참조.", content)
 
     def test_table_layout(self):
         doc = Draft.model_validate_json((BASE / "samples/settlement.json").read_bytes())
@@ -364,7 +553,7 @@ class Suite(unittest.TestCase):
             with zipfile.ZipFile(io.BytesIO(files[key])) as z:
                 self.assertIn("맑은 고딕", z.read("Contents/header.xml").decode())
                 root = xml(z.read("Contents/section0.xml"))
-            tbl = root.find(".//{*}tbl")
+            tbl = root.find('.//{*}tbl[@colCnt="5"]')
             sizes = [
                 int(c.get("width"))
                 for c in tbl.findall("./{*}tr")[0].findall(".//{*}cellSz")
@@ -378,6 +567,540 @@ class Suite(unittest.TestCase):
         self.assertEqual(
             [c["expected_difference"] for c in r["tables"][0]["columns"]], [0] * 4
         )
+
+    def test_document_attachment_styles(self):
+        def text_of(node):
+            return "".join(node.itertext())
+
+        source = Draft.model_validate_json(
+            (BASE / "samples/attachment.json").read_bytes()
+        )
+        files, review_result = make(source)
+        self.assertEqual(review_result["unresolved"], ["미확인"])
+        with zipfile.ZipFile(io.BytesIO(files["문서.hwpx"])) as z:
+            head = xml(z.read("Contents/header.xml"))
+            sect = xml(z.read("Contents/section0.xml"))
+            preview = z.read("Preview/PrvText.txt").decode()
+        chars = {n.get("id"): n for n in head.findall(".//{*}charPr")}
+        paras = {n.get("id"): n for n in head.findall(".//{*}paraPr")}
+        top = sect.findall("./{*}p")
+        labels = [text_of(n) for n in top[:4]]
+        self.assertEqual(
+            labels, ["붙임 7", "연말정산 자료 대조 안내", "(작성 예시)", "1. 검토 방법"]
+        )
+        title = top[1].find("./{*}run")
+        self.assertEqual(chars[title.get("charPrIDRef")].get("height"), "1700")
+        title_style = paras[top[1].get("paraPrIDRef")]
+        self.assertEqual(title_style.find("./{*}align").get("horizontal"), "CENTER")
+        heading_style = paras[top[3].get("paraPrIDRef")]
+        self.assertEqual(
+            heading_style.find("./{*}breakSetting").get("keepWithNext"), "1"
+        )
+        self.assertEqual(
+            [e.get("value") for e in heading_style.findall(".//{*}prev")],
+            ["800", "800"],
+        )
+        self.assertEqual(
+            [e.get("value") for e in heading_style.findall(".//{*}next")],
+            ["300", "300"],
+        )
+        by_text = {
+            n.find("./{*}t").text: n
+            for n in sect.findall(".//{*}run")
+            if n.find("./{*}t") is not None
+        }
+        navy = chars[by_text["검토 기준"].get("charPrIDRef")]
+        self.assertEqual(navy.get("textColor"), "#1F4E79")
+        self.assertIsNotNone(navy.find("./{*}bold"))
+        red = chars[by_text["미확인 항목은 별도로 표시합니다."].get("charPrIDRef")]
+        self.assertEqual(red.get("textColor"), "#C00000")
+        body_bold = chars[by_text["원자료와 대조"].get("charPrIDRef")]
+        self.assertIsNotNone(body_bold.find("./{*}bold"))
+        cell_p = (
+            sect.findall(".//{*}tr")[1]
+            .findall("./{*}tc")[1]
+            .findall("./{*}subList/{*}p")
+        )
+        self.assertEqual(
+            [text_of(n) for n in cell_p],
+            ["검토 기준을 확인합니다.", "확인 결과를 기록합니다."],
+        )
+        self.assertEqual(
+            {
+                n.get("value")
+                for n in paras[cell_p[0].get("paraPrIDRef")].findall(
+                    ".//{*}lineSpacing"
+                )
+            },
+            {"140"},
+        )
+        self.assertNotIn("[color=", preview)
+        self.assertNotIn("**", preview)
+
+    def test_document_paginates_at_row_boundaries(self):
+        def text_of(node):
+            return "".join(node.itertext())
+
+        d = Draft(
+            kind="document",
+            title="참고 자료",
+            body=[
+                {
+                    "rows": [["구분", "세부 내용"]]
+                    + [[str(i), "하나\r\n\r\n셋"] for i in range(21)]
+                }
+            ],
+        )
+
+        def table_of(draft):
+            with zipfile.ZipFile(io.BytesIO(make(draft)[0]["문서.hwpx"])) as z:
+                return xml(z.read("Contents/section0.xml")).find(".//{*}tbl")
+
+        table = table_of(d)
+        self.assertEqual(table.get("rowCnt"), "22")
+        self.assertEqual(table.get("repeatHeader"), "1")
+        self.assertEqual(table.get("pageBreak"), "TABLE")
+        self.assertEqual(table.find("./{*}pos").get("treatAsChar"), "0")
+        self.assertEqual(table.find("./{*}pos").get("flowWithText"), "1")
+        rows = table.findall("./{*}tr")
+        first = rows[0].find("./{*}tc")
+        self.assertEqual(first.get("header"), "1")
+        data = rows[1].findall("./{*}tc")
+        self.assertEqual(
+            [n.get("height") for n in rows[1].findall(".//{*}cellSz")], ["5050", "5050"]
+        )
+        self.assertEqual(data[1].get("hasMargin"), "1")
+        self.assertEqual(data[1].find("./{*}cellMargin").get("top"), "425")
+        self.assertEqual(data[1].find("./{*}cellMargin").get("bottom"), "425")
+        self.assertEqual(
+            [text_of(n) for n in data[1].findall("./{*}subList/{*}p")],
+            ["하나", "", "셋"],
+        )
+        from hwpx.layout.pages import estimate_layout
+
+        layout = estimate_layout(make(d)[0]["문서.hwpx"])
+        placed = layout.tables[0]
+        self.assertFalse(placed.moved)
+        self.assertEqual(placed.split, "rows")
+        self.assertGreater(layout.estimate.pages, 1)
+        data_rows = [row for row in placed.rows if row.row]
+        self.assertEqual([row.row for row in data_rows], list(range(1, 22)))
+        self.assertEqual(data_rows[0].page, 0)
+        self.assertTrue(any(row.row == 0 and row.repeated for row in placed.rows))
+        d.body[0].split_rows = True
+        self.assertEqual(table_of(d).get("pageBreak"), "CELL")
+
+    def test_document_table_overrides_and_heading_gap(self):
+        d = Draft(
+            kind="document",
+            title="붙임 서식 시험",
+            document_style={
+                "attachment_number": 2,
+                "subtitle": "가상 자료",
+                "title_size_pt": 16.5,
+                "cell_padding_v": 340,
+                "cell_line_spacing_pct": 135,
+                "table_heading_gap_pt": 7,
+            },
+            body=[
+                {
+                    "rows": [
+                        ["A", "B", "C"],
+                        ["1", "제32조제1항제4호\n둘째 문단", "3"],
+                    ],
+                    "col_aligns": ["center", "justify", "right"],
+                },
+                "## 다음 소제목",
+                {
+                    "rows": [["A", "B"], ["1", "4"]],
+                    "cell_padding_v": 0,
+                    "cell_line_spacing_pct": 145,
+                    "col_aligns": ["left", "right"],
+                },
+                "마지막 문단",
+            ],
+        )
+        with zipfile.ZipFile(io.BytesIO(make(d)[0]["문서.hwpx"])) as z:
+            header = xml(z.read("Contents/header.xml"))
+            section = xml(z.read("Contents/section0.xml"))
+        para_styles = {p.get("id"): p for p in header.findall(".//{*}paraPr")}
+        char_styles = {p.get("id"): p for p in header.findall(".//{*}charPr")}
+        tables = section.findall(".//{*}tbl")
+        self.assertEqual(
+            [t.find("./{*}outMargin").get("bottom") for t in tables], ["700", "0"]
+        )
+        for table, aligns, padding, line_spacing, height in zip(
+            tables,
+            [["CENTER", "JUSTIFY", "RIGHT"], ["LEFT", "RIGHT"]],
+            [340, 0],
+            [135, 145],
+            [3380, 1450],
+        ):
+            header_row, data_row = table.findall("./{*}tr")
+            for row, row_aligns in [
+                (header_row, ["CENTER"] * len(aligns)),
+                (data_row, aligns),
+            ]:
+                for cell, align in zip(row.findall("./{*}tc"), row_aligns):
+                    self.assertEqual(
+                        cell.find("./{*}cellMargin").get("top"), str(padding)
+                    )
+                    for para in cell.findall("./{*}subList/{*}p"):
+                        style = para_styles[para.get("paraPrIDRef")]
+                        self.assertEqual(
+                            style.find("./{*}align").get("horizontal"), align
+                        )
+                        breaking = style.find("./{*}breakSetting")
+                        self.assertEqual(
+                            breaking.get("breakNonLatinWord"), "BREAK_WORD"
+                        )
+                        self.assertEqual(breaking.get("breakLatinWord"), "KEEP_WORD")
+                        self.assertEqual(
+                            {
+                                s.get("value")
+                                for s in style.findall(".//{*}lineSpacing")
+                            },
+                            {str(line_spacing)},
+                        )
+            self.assertEqual(data_row.find(".//{*}cellSz").get("height"), str(height))
+        top = section.findall("./{*}p")
+        label, title, subtitle, heading = (
+            top[j].find("./{*}run[{*}t]") for j in [0, 1, 2, 4]
+        )
+        effective = [
+            char_styles[r.get("charPrIDRef")] for r in (label, title, subtitle, heading)
+        ]
+        self.assertEqual(
+            [c.get("height") for c in effective], ["1000", "1650", "1000", "1200"]
+        )
+        self.assertEqual(
+            [c.find("./{*}bold") is not None for c in effective],
+            [True, True, False, True],
+        )
+
+    def test_merged_document_table_keeps_rows_and_text(self):
+        d = Draft.model_validate_json(
+            (BASE / "samples/attachment-rowspan.json").read_bytes()
+        )
+        files, review = make(d)
+        self.assertEqual(review["tables"][0]["rows"], 3)
+        with zipfile.ZipFile(io.BytesIO(files["문서.hwpx"])) as z:
+            section = xml(z.read("Contents/section0.xml"))
+        table = section.find(".//{*}tbl")
+        header_row, first, second, last = table.findall("./{*}tr")
+        anchor = first.find("./{*}tc")
+        self.assertEqual(anchor.find("./{*}cellSpan").get("rowSpan"), "2")
+        self.assertEqual(anchor.find("./{*}cellAddr").get("colAddr"), "0")
+        self.assertEqual(
+            [
+                cell.find("./{*}cellAddr").get("colAddr")
+                for cell in second.findall("./{*}tc")
+            ],
+            ["1", "2"],
+        )
+        self.assertEqual(
+            int(anchor.find("./{*}cellSz").get("height")),
+            sum(
+                int(row.findall("./{*}tc")[-1].find("./{*}cellSz").get("height"))
+                for row in (first, second)
+            ),
+        )
+        self.assertEqual(
+            [len(row.findall("./{*}tc")) for row in (header_row, first, second, last)],
+            [3, 3, 2, 3],
+        )
+        for label in ["사전 확인", "누락된 항목", "완료 확인"]:
+            self.assertEqual(tx(files["문서.hwpx"]).count(label), 1)
+        self.assertEqual(
+            {x.get("vertAlign") for x in section.findall(".//{*}tc/{*}subList")},
+            {"CENTER"},
+        )
+
+    def test_cell_vertical_alignment_is_table_specific(self):
+        d = Draft(
+            kind="document",
+            title="정렬 시험",
+            body=[
+                {"rows": [["A", "B"], ["C\nD", "E"]]},
+                {"rows": [["A", "B"], ["C\nD", "E"]], "cell_valign": "top"},
+                {"rows": [["A", "B"], ["C\nD", "E"]], "cell_valign": "bottom"},
+            ],
+        )
+        files, _ = make(d)
+        with zipfile.ZipFile(io.BytesIO(files["문서.hwpx"])) as z:
+            section = xml(z.read("Contents/section0.xml"))
+        for table, direction in zip(
+            section.findall(".//{*}tbl"), ("CENTER", "TOP", "BOTTOM")
+        ):
+            self.assertEqual(
+                {x.get("vertAlign") for x in table.findall(".//{*}tc/{*}subList")},
+                {direction},
+            )
+
+    def test_row_span_invalid_geometry_is_rejected(self):
+        rows = [["구분", "설명"], ["가", "하나"], ["", "둘"], ["", "셋"]]
+        cases = [
+            [{"row": 1, "col": 1, "span": 2}],
+            [{"row": 2, "col": 3, "span": 2}],
+            [{"row": 3, "col": 1, "span": 3}],
+            [{"row": 2, "col": 2, "span": 2}],
+            [{"row": 2, "col": 1, "span": 2}, {"row": 3, "col": 1, "span": 2}],
+        ]
+        for spans in cases:
+            with self.subTest(spans=spans), self.assertRaises(ValueError):
+                Table(rows=rows, row_spans=spans)
+        with self.assertRaises(ValueError):
+            Draft(
+                title="기안",
+                body=[{"rows": rows, "row_spans": [{"row": 2, "col": 1, "span": 2}]}],
+            )
+
+    def test_table_layout_option_validation(self):
+        for options in [
+            {"col_aligns": ["center"]},
+            {"col_aligns": ["center", "bottom"]},
+            {"cell_padding_v": -1},
+            {"cell_line_spacing_pct": 0},
+        ]:
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                Table(rows=[["항목", "내용"], ["1", "2"]], **options)
+
+    def test_landscape_document_with_page_break_preserves_table_options(self):
+        from hwpx.layout.pages import estimate_layout
+
+        draft = Draft.model_validate_json(
+            (BASE / "samples/attachment-landscape.json").read_bytes()
+        )
+        files, _ = make(draft)
+        data = files["문서.hwpx"]
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            section = xml(z.read("Contents/section0.xml"))
+            preview = z.read("Preview/PrvText.txt").decode()
+        paper = section.find(".//{*}pagePr")
+        self.assertEqual(
+            [paper.get(name) for name in ["landscape", "width", "height"]],
+            ["NARROWLY", "59528", "84186"],
+        )
+        margin = paper.find("./{*}margin")
+        width = (
+            int(paper.get("height"))
+            - int(margin.get("left"))
+            - int(margin.get("right"))
+        )
+        self.assertEqual(width, 72848)
+        tables = section.findall(".//{*}tbl")
+        for table in tables:
+            self.assertEqual(int(table.find("./{*}sz").get("width")), width)
+            header = table.find("./{*}tr")
+            self.assertEqual(
+                sum(int(n.get("width")) for n in header.findall(".//{*}cellSz")), width
+            )
+        self.assertEqual(
+            tables[0].find('.//{*}cellSpan[@rowSpan="2"]').get("colSpan"), "1"
+        )
+        self.assertEqual(tables[0].find(".//{*}cellMargin").get("top"), "340")
+        self.assertEqual(tables[0].find(".//{*}subList").get("vertAlign"), "CENTER")
+        breaks = section.findall('./{*}p[@pageBreak="1"]')
+        self.assertEqual(len(breaks), 1)
+        self.assertIn("2. 요청 항목별 확인", "".join(breaks[0].itertext()))
+        self.assertNotIn("<<<쪽나눔>>>", preview)
+        layout = estimate_layout(data)
+        self.assertEqual(layout.estimate.pages, 2)
+        self.assertEqual(
+            [{r.page for r in table.rows} for table in layout.tables], [{0}, {1}, {1}]
+        )
+
+    def test_page_margins_in_both_orientations(self):
+        body = [{"rows": [["항목", "내용"], ["자료", "확인"]], "widths": [1, 2]}]
+        margins_mm = {
+            "top": 12.5,
+            "bottom": 9.25,
+            "left": 14.5,
+            "right": 17,
+            "header": 4.5,
+            "footer": 0,
+        }
+        for orientation, flag, width in [
+            ("portrait", "WIDELY", 50599),
+            ("landscape", "NARROWLY", 75257),
+        ]:
+            with self.subTest(orientation=orientation):
+                style = {
+                    f"page_margin_{edge}_mm": mm for edge, mm in margins_mm.items()
+                }
+                draft = Draft(
+                    kind="document",
+                    title="쪽 여백",
+                    body=body,
+                    document_style={"orientation": orientation, **style},
+                )
+                data = make(draft)[0]["문서.hwpx"]
+                with zipfile.ZipFile(io.BytesIO(data)) as z:
+                    section = xml(z.read("Contents/section0.xml"))
+                page = section.find(".//{*}pagePr")
+                self.assertEqual(
+                    (page.get("landscape"), page.get("width"), page.get("height")),
+                    (flag, "59528", "84186"),
+                )
+                self.assertEqual(
+                    dict(page.find("./{*}margin").attrib),
+                    {
+                        "top": "3543",
+                        "bottom": "2622",
+                        "left": "4110",
+                        "right": "4819",
+                        "header": "1276",
+                        "footer": "0",
+                        "gutter": "0",
+                    },
+                )
+                table = section.find(".//{*}tbl")
+                self.assertEqual(int(table.find("./{*}sz").get("width")), width)
+                for row in table.findall("./{*}tr"):
+                    self.assertEqual(
+                        [
+                            int(cell.get("width"))
+                            for cell in row.findall("./{*}tc/{*}cellSz")
+                        ],
+                        [width // 3, width - width // 3],
+                    )
+
+    def test_page_margins_preserve_unspecified_values(self):
+        expected = {
+            "top": "4252",
+            "bottom": "4252",
+            "left": "5669",
+            "right": "5669",
+            "header": "2834",
+            "footer": "2834",
+            "gutter": "0",
+        }
+        for style, overrides, width in [
+            (None, {}, "48190"),
+            ({"orientation": "landscape"}, {}, "72848"),
+            (
+                {"page_margin_right_mm": 10, "page_margin_header_mm": None},
+                {"right": "2835"},
+                "51024",
+            ),
+        ]:
+            with self.subTest(style=style):
+                draft = Draft(
+                    kind="document",
+                    title="쪽 여백",
+                    body="|항목|내용|\n|자료|확인|",
+                    document_style=style,
+                )
+                data = make(draft)[0]["문서.hwpx"]
+                with zipfile.ZipFile(io.BytesIO(data)) as z:
+                    section = xml(z.read("Contents/section0.xml"))
+                self.assertEqual(
+                    dict(section.find(".//{*}pagePr/{*}margin").attrib),
+                    {**expected, **overrides},
+                )
+                self.assertEqual(section.find(".//{*}tbl/{*}sz").get("width"), width)
+
+    def test_page_margins_validate_available_space(self):
+        for options, error in [
+            ({"page_margin_left_mm": -1}, "page_margin_left_mm"),
+            ({"page_margin_footer_mm": float("inf")}, "page_margin_footer_mm"),
+            ({"page_margin_top_mm": 298}, "page_margin_top_mm"),
+            ({"page_margin_left_mm": 190, "page_margin_right_mm": 25}, "본문 너비"),
+            (
+                {
+                    "orientation": "landscape",
+                    "page_margin_top_mm": 100,
+                    "page_margin_bottom_mm": 100,
+                },
+                "본문 높이",
+            ),
+        ]:
+            with (
+                self.subTest(options=options),
+                self.assertRaisesRegex(ValueError, error),
+            ):
+                DocumentStyle(**options)
+
+        draft = Draft(
+            kind="document",
+            title="표 너비",
+            body="|항목|내용|\n|자료|확인|",
+            document_style={"page_margin_left_mm": 182, "page_margin_right_mm": 15},
+        )
+        self.assertIn("열의 너비", " ".join(review(draft)["errors"]))
+        with self.assertRaisesRegex(ValueError, "열의 너비"):
+            make(draft)
+
+        wide = Draft.model_validate(
+            {
+                **draft.model_dump(),
+                "document_style": {
+                    **draft.document_style.model_dump(),
+                    "orientation": "landscape",
+                },
+            }
+        )
+        self.assertFalse(review(wide)["errors"])
+        self.assertIn("문서.hwpx", make(wide)[0])
+
+    def test_page_break_text_body_and_direct_table(self):
+        from hwpx.layout.pages import estimate_layout
+
+        page_break = "<<<쪽나눔>>>"
+        for has_unit in (False, True):
+            with self.subTest(has_unit=has_unit):
+                body = "첫 쪽\n" + page_break + "\n\n"
+                if has_unit:
+                    body += "(단위: 건)\n"
+                body += "|항목|수량|\n|자료|1|"
+                data = make(Draft(kind="document", title="쪽 나눔", body=body))[0][
+                    "문서.hwpx"
+                ]
+                with zipfile.ZipFile(io.BytesIO(data)) as z:
+                    section = xml(z.read("Contents/section0.xml"))
+                self.assertEqual(
+                    section.find(".//{*}pagePr").get("landscape"), "WIDELY"
+                )
+                self.assertEqual(section.find(".//{*}tbl/{*}sz").get("width"), "48190")
+                marker = section.findall('./{*}p[@pageBreak="1"]')
+                self.assertEqual(len(marker), 1)
+                if has_unit:
+                    self.assertIn("(단위: 건)", "".join(marker[0].itertext()))
+                else:
+                    self.assertIsNotNone(marker[0].find(".//{*}tbl"))
+                self.assertNotIn(page_break, tx(data))
+                layout = estimate_layout(data)
+                self.assertEqual(layout.estimate.pages, 2)
+                self.assertEqual({r.page for r in layout.tables[0].rows}, {1})
+
+    def test_page_break_does_not_emit_empty_pages(self):
+        for body in [
+            "<<<쪽나눔>>>",
+            "문단\n<<<쪽나눔>>>",
+            "첫 문단\n<<<쪽나눔>>>\n\n<<<쪽나눔>>>\n다음 문단",
+        ]:
+            with self.subTest(body=body), self.assertRaisesRegex(ValueError, "쪽 나눔"):
+                make(Draft(kind="document", title="잘못된 쪽 나눔", body=body))
+
+    def test_inline_table_review(self):
+        d = Draft(
+            kind="document",
+            title="대조",
+            body=[
+                {
+                    "rows": [
+                        ["항목", "**금액**"],
+                        ["내용", "**[color=#002244]100[/color]**"],
+                        ["**합계**", "100"],
+                    ],
+                    "expected_totals": {"금액": 100},
+                }
+            ],
+        )
+        files, report = make(d)
+        self.assertEqual(report["tables"][0]["status"], "일치")
+        self.assertIn("100", tx(files["문서.hwpx"]))
+        self.assertNotIn("[color=", tx(files["문서.hwpx"]))
 
     def test_wrong_total(self):
         d = Draft(
@@ -456,6 +1179,12 @@ class Suite(unittest.TestCase):
         ]
         files, r = bundle(drafts)
         self.assertEqual(len(files), 7)
+        for item in r["items"]:
+            prefix = f"제{item['number']}안_"
+            report = json.loads(files[prefix + "검토.json"])
+            self.assertEqual(report["groupware_fields"], item["groupware_fields"])
+            self.assertEqual(report["groupware_fields"]["body"], prefix + "본문.hwpx")
+            self.assertEqual(set(report["layout"]), {prefix + "본문.hwpx", prefix + "기안문.hwpx"})
         self.assertFalse(r["action_executed"])
         self.assertNotIn("교육 수요 조사서", tx(files["제1안_본문.hwpx"]))
         self.assertIn("교육 수요 조사서", tx(files["제2안_본문.hwpx"]))

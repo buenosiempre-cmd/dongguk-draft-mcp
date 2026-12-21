@@ -3,6 +3,7 @@
 !catalog.py
 !blocks.py
 !writer.py
+!approval_review.py
 !workflow.py
 !reuse.py
 !sources.py

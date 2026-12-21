@@ -1,0 +1,98 @@
+{
+  "items": [
+    {
+      "number": 1,
+      "title": "문서 작성 교육 수요 조사 계획(안)",
+      "recipient": "내부결재",
+      "via": "",
+      "attachments": [],
+      "files": [
+        "제1안_기안문.hwpx",
+        "제1안_본문.hwpx",
+        "제1안_검토.json"
+      ],
+      "unresolved": [
+        "[조사 기간]"
+      ],
+      "warnings": [
+        "근거 미첨부"
+      ],
+      "layout": {
+        "제1안_기안문.hwpx": {
+          "structure": "통과",
+          "issues": [],
+          "pages": 1,
+          "status": "자동 검사 통과",
+          "estimated_pages": 1
+        },
+        "제1안_본문.hwpx": {
+          "structure": "통과",
+          "issues": [],
+          "pages": 1,
+          "status": "자동 검사 통과",
+          "estimated_pages": 1
+        }
+      },
+      "groupware_fields": {
+        "organ": "동국대학교",
+        "recipient": "내부결재",
+        "via": "",
+        "doctitle": "문서 작성 교육 수요 조사 계획(안)",
+        "body": "제1안_본문.hwpx"
+      }
+    },
+    {
+      "number": 2,
+      "title": "문서 작성 교육 수요 조사 협조 요청",
+      "recipient": "수신자 참조",
+      "via": "",
+      "attachments": [
+        "교육 수요 조사서 1부"
+      ],
+      "files": [
+        "제2안_기안문.hwpx",
+        "제2안_본문.hwpx",
+        "제2안_검토.json"
+      ],
+      "unresolved": [
+        "[제출 기한]"
+      ],
+      "warnings": [
+        "수신자 목록을 그룹웨어 수신처와 대조하세요. 공람자·협조자와 구분하세요.",
+        "표시 목록만 생성됩니다. 실제 파일명·개수·권한은 별도 대조하세요.",
+        "근거 미첨부"
+      ],
+      "layout": {
+        "제2안_기안문.hwpx": {
+          "structure": "통과",
+          "issues": [],
+          "pages": 1,
+          "status": "자동 검사 통과",
+          "estimated_pages": 1
+        },
+        "제2안_본문.hwpx": {
+          "structure": "통과",
+          "issues": [],
+          "pages": 1,
+          "status": "자동 검사 통과",
+          "estimated_pages": 1
+        }
+      },
+      "groupware_fields": {
+        "organ": "동국대학교",
+        "recipient": "수신자 참조",
+        "via": "",
+        "doctitle": "문서 작성 교육 수요 조사 협조 요청",
+        "body": "제2안_본문.hwpx"
+      }
+    }
+  ],
+  "action_executed": false,
+  "approval_authority": null,
+  "checks": [
+    "안 사이의 관련성과 같은 양식 사용 여부 확인",
+    "안별 수신처·붙임·시행 여부 확인",
+    "결재선과 전결 근거 별도 확인"
+  ],
+  "verified": false
+}

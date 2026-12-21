@@ -1,0 +1,41 @@
+{
+  "state": "검토용 초안",
+  "errors": [],
+  "unresolved": [],
+  "tables": [
+    {
+      "table": 1,
+      "rows": 2,
+      "expected_count": null,
+      "unit": "",
+      "columns": [],
+      "checked": false,
+      "status": "합계 미확인"
+    },
+    {
+      "table": 2,
+      "rows": 1,
+      "expected_count": null,
+      "unit": "",
+      "columns": [],
+      "checked": false,
+      "status": "합계 미확인"
+    },
+    {
+      "table": 3,
+      "rows": 1,
+      "expected_count": null,
+      "unit": "",
+      "columns": [],
+      "checked": false,
+      "status": "합계 미확인"
+    }
+  ],
+  "attachment_count": 0,
+  "warnings": [
+    "근거 미첨부"
+  ],
+  "sources": [],
+  "as_of": null,
+  "verified": false
+}

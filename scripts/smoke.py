@@ -46,7 +46,12 @@ async def run(public):
             assert (
                 len(req["files"]) == 3 and "[제출 기한]" in req["review"]["unresolved"]
             )
-            print("G11", len(req["files"]), "files")
+            report = req["review"]
+            assert report["groupware_fields"]["body"] == "본문.hwpx"
+            assert set(report["layout"]) == {"기안문.hwpx", "본문.hwpx"}
+            if req["previews"]:
+                assert Path(req["previews"][0]).is_file()
+            print("G11", len(req["files"]), "files", report["layout"])
             if public:
                 p = await call(
                     "draft_prepare",

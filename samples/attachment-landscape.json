@@ -1,0 +1,26 @@
+{
+  "kind": "document",
+  "title": "붙임 표 조판 예시",
+  "document_style": {"attachment_number": 7, "orientation": "landscape"},
+  "body": [
+    "## 1. 관련 기준 요지",
+    {
+      "widths": [2, 6, 2],
+      "col_aligns": ["center", "left", "center"],
+      "cell_valign": "center",
+      "cell_padding_v": 340,
+      "cell_line_spacing_pct": 135,
+      "rows": [
+        ["항목", "참고 내용", "구분"],
+        ["자료 확인", "확인에 필요한 자료를 검토합니다.", "예시"],
+        ["", "추가 확인 내용을 기록합니다.", "예시"]
+      ],
+      "row_spans": [{"row": 2, "col": 1, "span": 2}]
+    },
+    "<<<쪽나눔>>>",
+    "## 2. 요청 항목별 확인",
+    {"rows": [["항목", "확인 내용"], ["제출 자료", "제출 여부를 확인합니다."]]},
+    "## 3. 참고 사항",
+    {"rows": [["항목", "기록"], ["보완 자료", "확인 후 기록합니다."]]}
+  ]
+}

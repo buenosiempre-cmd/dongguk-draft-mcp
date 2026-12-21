@@ -1,0 +1,108 @@
+{
+  "state": "확인 필요",
+  "errors": [],
+  "unresolved": [],
+  "tables": [
+    {
+      "table": 1,
+      "rows": 2,
+      "expected_count": 2,
+      "unit": "명, 원",
+      "columns": [
+        {
+          "column": "인원",
+          "calculated": 24,
+          "expected": 24,
+          "displayed": 24,
+          "expected_difference": 0,
+          "displayed_difference": 0
+        },
+        {
+          "column": "교재비",
+          "calculated": 48000,
+          "expected": 48000,
+          "displayed": 48000,
+          "expected_difference": 0,
+          "displayed_difference": 0
+        },
+        {
+          "column": "실습비",
+          "calculated": 70000,
+          "expected": 70000,
+          "displayed": 70000,
+          "expected_difference": 0,
+          "displayed_difference": 0
+        },
+        {
+          "column": "집행액",
+          "calculated": 118000,
+          "expected": 118000,
+          "displayed": 118000,
+          "expected_difference": 0,
+          "displayed_difference": 0
+        }
+      ],
+      "checked": true,
+      "count_difference": 0,
+      "status": "일치"
+    }
+  ],
+  "attachment_count": 2,
+  "warnings": [
+    "표시 목록만 생성됩니다. 실제 파일명·개수·권한은 별도 대조하세요."
+  ],
+  "sources": [
+    {
+      "source": "input",
+      "ref": "가상 실습 데이터",
+      "locator": "두 회차의 교육 집계표",
+      "date": "2026-12-16",
+      "claim": "교육 인원과 금액은 합계 대조용 가상값입니다.",
+      "topic": "",
+      "conflict": false
+    }
+  ],
+  "as_of": null,
+  "verified": false,
+  "form": "서울캠퍼스 기본양식함 · 통합기안문(한글기안기)",
+  "rules": {
+    "name": "동국대학교 문서규정",
+    "effective": "2026-09-23",
+    "articles": [
+      8,
+      13,
+      14,
+      15,
+      18
+    ],
+    "source": "https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=82&SEQ_HISTORY=3778",
+    "checked": "2026-12-21"
+  },
+  "groupware_fields": {
+    "organ": "동국대학교",
+    "recipient": "내부결재",
+    "via": "",
+    "doctitle": "문서 작성 교육 운영 결과 및 경비 정산 보고",
+    "body": "본문.hwpx"
+  },
+  "layout": {
+    "기안문.hwpx": {
+      "structure": "통과",
+      "issues": [],
+      "pages": 1,
+      "status": "자동 검사 통과",
+      "estimated_pages": 1
+    },
+    "본문.hwpx": {
+      "structure": "통과",
+      "issues": [],
+      "pages": 1,
+      "status": "자동 검사 통과",
+      "estimated_pages": 1
+    }
+  },
+  "manual_checks": [
+    "전용 양식 해당 여부, 수신처와 결재선, 붙임 실물 및 인용 근거 확인",
+    "웹한글에서 끼워 넣은 뒤 쪽 경계·결문 확인"
+  ]
+}
